@@ -3,7 +3,7 @@
  * Umožňuje používat aplikaci a převádět soubory, i když je Lenovo server vypnutý.
  */
 
-const CACHE_NAME = 'convertify-cache-v1';
+const CACHE_NAME = 'convertify-cache-v2';
 const ASSETS_TO_CACHE = [
     './',
     './index.html',
@@ -14,6 +14,7 @@ const ASSETS_TO_CACHE = [
     './libs/fonts/outfit-latinext.woff2',
     './libs/pdf.min.js',
     './libs/pdf.worker.min.js',
+    './libs/pdf-lib.min.js',
     './libs/jspdf.umd.min.js',
     './libs/jszip.min.js',
     './libs/xlsx.full.min.js',

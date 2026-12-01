@@ -21,8 +21,11 @@ Všechny externí knihovny (PDF.js, jsPDF, Mammoth, SheetJS/XLSX, JSZip) a fonty
 ## ✨ Klíčové vlastnosti
 
 - 🔒 **100% Soukromí:** Soubory se zpracovávají lokálně na klientovi nebo vlastním serveru.
+- 📦 **Hromadný převod (Batch) & ZIP:** Nahrajte více souborů najednou, změňte jejich pořadí a stáhněte výsledek v jednom ZIP archivu.
+- 📄 **PDF nástroje:** Sloučení více PDF a obrázků do jednoho PDF, spojení více fotek do jednoho PDF a vytažení konkrétních stránek (`1-3, 5`).
+- 📋 **Vložení ze schránky (`Ctrl+V` / `⌘V`):** Okamžité vložení screenshotů a zkopírovaných obrázků bez ukládání na disk.
 - ⚡ **Bleskový převod:** Přetahování souborů systémem Drag & Drop.
-- 📴 **Plně offline:** Žádné závislosti na externích CDN sítích.
+- 📴 **Plně offline:** Žádné závislosti na externích CDN sítích (všechny knihovny včetně `pdf-lib` jsou v `libs/`).
 - 📱 **Moderní responzivní design:** Vyladěné UI s historií převodů, podporou PWA (`sw.js`) a tmavým motivem.
 - 🖥️ **Připraveno pro domácí i firemní server:** Snadné nasazení přes Docker, Python, Node.js nebo Nginx.
 
@@ -32,12 +35,12 @@ Všechny externí knihovny (PDF.js, jsPDF, Mammoth, SheetJS/XLSX, JSZip) a fonty
 
 | Vstupní formát | Možné cílové formáty |
 | :--- | :--- |
-| **Obrázky (JPG, PNG, WEBP)** | PNG, JPG/JPEG, WEBP, PDF, komprese |
-| **PDF** | Extrakce textu (TXT), převod stránek na obrázky (JPG, PNG) |
-| **Word (.docx)** | TXT, HTML |
-| **Excel (.xlsx, .xls)** | HTML, TXT / CSV |
-| **Markdown (.md)** | HTML, PDF, TXT |
-| **Text (.txt)** | PDF, HTML |
+| **Obrázky (JPG, PNG, WEBP, GIF, BMP, SVG)** | PNG, JPG/JPEG, WEBP, PDF, komprese, **spojení více obrázků do 1 PDF**, hromadný ZIP |
+| **PDF** | **Sloučení více PDF do 1 PDF**, **výběr stránek (`1-3, 5`)**, extrakce textu (TXT), obrázky (JPG, PNG) |
+| **Word (.docx)** | TXT, HTML (i hromadně do ZIP) |
+| **Excel (.xlsx, .xls)** | CSV (i hromadně do ZIP) |
+| **Markdown (.md)** | HTML, PDF, TXT (i hromadně do ZIP) |
+| **Text (.txt)** | PDF, HTML (i hromadně do ZIP) |
 
 ---
 

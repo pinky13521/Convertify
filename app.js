@@ -24,6 +24,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const compressionSettings = document.getElementById('compression-settings');
     const qualitySlider = document.getElementById('quality-slider');
     const qualityValue = document.getElementById('quality-value');
+    const pdfPagesSettings = document.getElementById('pdf-pages-settings');
+    const pdfPagesInput = document.getElementById('pdf-pages-input');
+    const pdfPageCount = document.getElementById('pdf-page-count');
+    const toastContainer = document.getElementById('toast-container');
 
     // History elements
     const btnHistoryToggle = document.getElementById('btn-history-toggle');
@@ -51,10 +55,32 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // State
-    let currentFile = null;
+    let currentFiles = [];
+    let currentPdfTotalPages = 0;
     let targetFormat = null;
     let convertedBlob = null;
     let outputExtension = '';
+    let outputFilename = '';
+    let appendModeOnFileInput = false;
+    let thumbObjectUrls = [];
+
+    function showToast(message) {
+        if (!toastContainer) return;
+        const toast = document.createElement('div');
+        toast.className = 'toast';
+        toast.textContent = message;
+        toastContainer.appendChild(toast);
+        requestAnimationFrame(() => toast.classList.add('toast-show'));
+        setTimeout(() => {
+            toast.classList.remove('toast-show');
+            setTimeout(() => toast.remove(), 260);
+        }, 3200);
+    }
+
+    function revokeThumbUrls() {
+        thumbObjectUrls.forEach(url => URL.revokeObjectURL(url));
+        thumbObjectUrls = [];
+    }
 
     // File type detection
     function getNormalizedFileType(file) {
@@ -70,7 +96,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Supported conversions with 100% genuine client-side conversion
     const conversionFormats = {
-        'pdf': ['JPG', 'PNG', 'TXT'],
+        'pdf': ['Vybrat stránky', 'JPG', 'PNG', 'TXT'],
         'image': ['JPG', 'PNG', 'WEBP', 'PDF', 'Komprese JPG'],
         'docx': ['TXT', 'HTML'],
         'xlsx': ['CSV'],
@@ -79,9 +105,14 @@ document.addEventListener('DOMContentLoaded', () => {
         'unknown': ['TXT', 'PDF']
     };
 
-    // Event Listeners for Drag & Drop
+    const MERGE_TO_PDF = 'Sloučit do 1 PDF';
+    const IMAGES_TO_SINGLE_PDF = 'Spojit do 1 PDF';
+    const EXTRACT_PDF_PAGES = 'Vybrat stránky';
+
+    // Event Listeners for Drag & Drop (on dropZone and conversionOptions)
     ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
         dropZone.addEventListener(eventName, preventDefaults, false);
+        conversionOptions.addEventListener(eventName, preventDefaults, false);
     });
 
     function preventDefaults(e) {
@@ -97,26 +128,93 @@ document.addEventListener('DOMContentLoaded', () => {
         dropZone.addEventListener(eventName, () => dropZone.classList.remove('dragover'), false);
     });
 
-    dropZone.addEventListener('drop', handleDrop, false);
-    fileInput.addEventListener('change', handleFileSelect, false);
+    dropZone.addEventListener('drop', (e) => {
+        const files = e.dataTransfer.files;
+        handleFiles(files, false);
+    }, false);
 
-    function handleDrop(e) {
-        const dt = e.dataTransfer;
-        const files = dt.files;
-        handleFiles(files);
-    }
+    conversionOptions.addEventListener('drop', (e) => {
+        const files = e.dataTransfer.files;
+        if (files && files.length > 0) {
+            handleFiles(files, true);
+            showToast(`Přidáno ${files.length} ${files.length === 1 ? 'soubor' : files.length < 5 ? 'soubory' : 'souborů'}`);
+        }
+    }, false);
+
+    fileInput.addEventListener('change', handleFileSelect, false);
 
     function handleFileSelect(e) {
         const files = e.target.files;
-        handleFiles(files);
+        const append = appendModeOnFileInput;
+        appendModeOnFileInput = false;
+        handleFiles(files, append);
+        fileInput.value = '';
     }
 
-    function handleFiles(files) {
-        if (files && files.length > 0) {
-            currentFile = files[0];
-            showConversionOptions();
+    function handleFiles(files, append = false) {
+        if (!files || files.length === 0) return;
+        const incoming = Array.from(files);
+        if (append && currentFiles.length > 0) {
+            currentFiles = currentFiles.concat(incoming);
+        } else {
+            currentFiles = incoming;
         }
+        showConversionOptions();
     }
+
+    // Clipboard Paste (Ctrl+V / Cmd+V)
+    document.addEventListener('paste', (e) => {
+        const activeTag = document.activeElement ? document.activeElement.tagName : '';
+        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || (document.activeElement && document.activeElement.isContentEditable)) {
+            return;
+        }
+        const clipboardData = e.clipboardData || window.clipboardData;
+        if (!clipboardData) return;
+
+        const pastedFiles = [];
+        const items = clipboardData.items ? Array.from(clipboardData.items) : [];
+        const now = new Date();
+        const stamp = [
+            now.getFullYear(),
+            String(now.getMonth() + 1).padStart(2, '0'),
+            String(now.getDate()).padStart(2, '0'),
+            '-',
+            String(now.getHours()).padStart(2, '0'),
+            String(now.getMinutes()).padStart(2, '0'),
+            String(now.getSeconds()).padStart(2, '0')
+        ].join('');
+
+        items.forEach((item, idx) => {
+            if (item.kind === 'file') {
+                const rawFile = item.getAsFile();
+                if (!rawFile) return;
+                const needsRename = !rawFile.name || /^image\.(png|jpe?g|webp|gif)$/i.test(rawFile.name) || rawFile.name === 'blob';
+                if (needsRename) {
+                    const mimeExt = (rawFile.type && rawFile.type.split('/')[1]) ? rawFile.type.split('/')[1].replace('jpeg', 'jpg') : 'png';
+                    const suffix = items.length > 1 ? `-${idx + 1}` : '';
+                    const renamed = new File([rawFile], `schranka-${stamp}${suffix}.${mimeExt}`, { type: rawFile.type || 'image/png' });
+                    pastedFiles.push(renamed);
+                } else {
+                    pastedFiles.push(rawFile);
+                }
+            }
+        });
+
+        if (pastedFiles.length === 0) return;
+        e.preventDefault();
+
+        const isChoosingOptions = !conversionOptions.classList.contains('hidden');
+        if (!isChoosingOptions) {
+            resultSection.classList.add('hidden');
+            if (errorSection) errorSection.classList.add('hidden');
+            progressSection.classList.add('hidden');
+        }
+        handleFiles(pastedFiles, isChoosingOptions);
+        const label = pastedFiles.length === 1
+            ? `Vloženo ze schránky: ${pastedFiles[0].name}`
+            : `Vloženo ${pastedFiles.length} souborů ze schránky`;
+        showToast(label);
+    });
 
     function formatBytes(bytes, decimals = 2) {
         if (!+bytes) return '0 Bytes';
@@ -127,50 +225,241 @@ document.addEventListener('DOMContentLoaded', () => {
         return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
     }
 
+    function getAvailableFormatsForFiles(files) {
+        if (files.length === 1) {
+            const type = getNormalizedFileType(files[0]);
+            return (conversionFormats[type] || ['TXT', 'PDF']).map(f => ({
+                id: f,
+                label: f,
+                featured: false
+            }));
+        }
+
+        const types = files.map(getNormalizedFileType);
+        const allImages = types.every(t => t === 'image');
+        const allPdfs = types.every(t => t === 'pdf');
+        const allPdfOrImage = types.every(t => t === 'pdf' || t === 'image');
+
+        if (allImages) {
+            return [
+                { id: IMAGES_TO_SINGLE_PDF, label: IMAGES_TO_SINGLE_PDF, featured: true },
+                { id: 'JPG', label: 'JPG (ZIP)', featured: false },
+                { id: 'PNG', label: 'PNG (ZIP)', featured: false },
+                { id: 'WEBP', label: 'WEBP (ZIP)', featured: false },
+                { id: 'Komprese JPG', label: 'Komprese JPG (ZIP)', featured: false }
+            ];
+        }
+
+        if (allPdfs) {
+            return [
+                { id: MERGE_TO_PDF, label: MERGE_TO_PDF, featured: true },
+                { id: 'JPG', label: 'JPG (ZIP)', featured: false },
+                { id: 'PNG', label: 'PNG (ZIP)', featured: false },
+                { id: 'TXT', label: 'TXT (ZIP)', featured: false }
+            ];
+        }
+
+        if (allPdfOrImage) {
+            return [
+                { id: MERGE_TO_PDF, label: MERGE_TO_PDF, featured: true },
+                { id: 'JPG', label: 'JPG (ZIP)', featured: false },
+                { id: 'PNG', label: 'PNG (ZIP)', featured: false }
+            ];
+        }
+
+        // Same non-image/pdf type or mixed types: intersection of supported formats
+        const uniqueTypes = [...new Set(types)];
+        let common = conversionFormats[uniqueTypes[0]] || ['TXT', 'PDF'];
+        for (let i = 1; i < uniqueTypes.length; i++) {
+            const nextFormats = conversionFormats[uniqueTypes[i]] || ['TXT', 'PDF'];
+            common = common.filter(f => nextFormats.includes(f));
+        }
+        common = common.filter(f => f !== EXTRACT_PDF_PAGES);
+        return common.map(f => ({
+            id: f,
+            label: `${f} (ZIP)`,
+            featured: false
+        }));
+    }
+
     function showConversionOptions() {
+        if (currentFiles.length === 0) {
+            resetToUpload();
+            return;
+        }
+
         dropZone.classList.add('hidden');
         if (errorSection) errorSection.classList.add('hidden');
         conversionOptions.classList.remove('hidden');
         conversionOptions.classList.add('fade-in');
 
-        // Display file info
-        fileInfo.innerHTML = `
-            <div style="display:flex;align-items:center;flex-grow:1;">
-                <svg style="width:24px;height:24px;margin-right:12px;color:var(--primary-color);flex-shrink:0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path>
-                    <polyline points="13 2 13 9 20 9"></polyline>
-                </svg>
-                <div style="overflow:hidden;">
-                    <strong style="word-break: break-all;" id="file-name-display"></strong>
-                    <div style="color:var(--text-secondary);font-size:0.8rem">${formatBytes(currentFile.size)}</div>
-                </div>
-            </div>
-            <button class="btn-remove-file" id="btn-remove-file" title="Odstranit soubor">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <line x1="18" y1="6" x2="6" y2="18"></line>
-                    <line x1="6" y1="6" x2="18" y2="18"></line>
-                </svg>
-            </button>
-        `;
-        document.getElementById('file-name-display').textContent = currentFile.name;
-        document.getElementById('btn-remove-file').addEventListener('click', resetToUpload);
+        revokeThumbUrls();
+        const totalSize = currentFiles.reduce((sum, f) => sum + f.size, 0);
+        const countLabel = currentFiles.length === 1
+            ? `1 soubor • ${formatBytes(totalSize)}`
+            : `${currentFiles.length} ${currentFiles.length < 5 ? 'soubory' : 'souborů'} • ${formatBytes(totalSize)}`;
 
-        // Generate target formats
+        fileInfo.innerHTML = '';
+
+        // Header bar with count & add/clear actions
+        const headerBar = document.createElement('div');
+        headerBar.className = 'file-list-header';
+        headerBar.innerHTML = `
+            <span>${countLabel}</span>
+            <div class="file-list-header-actions">
+                <button type="button" class="btn-add-more" id="btn-add-more" title="Přidat další soubory">+ Přidat</button>
+                <button type="button" class="btn-clear-files" id="btn-clear-files" title="Odstranit vše">Zrušit</button>
+            </div>
+        `;
+        fileInfo.appendChild(headerBar);
+
+        const listEl = document.createElement('div');
+        listEl.className = 'file-list';
+
+        currentFiles.forEach((file, index) => {
+            const item = document.createElement('div');
+            item.className = 'file-item';
+
+            if (currentFiles.length > 1) {
+                const badge = document.createElement('span');
+                badge.className = 'file-order-badge';
+                badge.textContent = String(index + 1);
+                item.appendChild(badge);
+            }
+
+            if (getNormalizedFileType(file) === 'image') {
+                const thumb = document.createElement('img');
+                const thumbUrl = URL.createObjectURL(file);
+                thumbObjectUrls.push(thumbUrl);
+                thumb.src = thumbUrl;
+                thumb.alt = '';
+                thumb.className = 'file-thumb';
+                item.appendChild(thumb);
+            } else {
+                const iconWrap = document.createElement('div');
+                iconWrap.innerHTML = `
+                    <svg style="width:22px;height:22px;color:var(--primary-color);flex-shrink:0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path>
+                        <polyline points="13 2 13 9 20 9"></polyline>
+                    </svg>
+                `;
+                item.appendChild(iconWrap.firstElementChild);
+            }
+
+            const meta = document.createElement('div');
+            meta.className = 'file-item-meta';
+            const nameEl = document.createElement('div');
+            nameEl.className = 'file-item-name';
+            nameEl.textContent = file.name;
+            nameEl.title = file.name;
+            const sizeEl = document.createElement('div');
+            sizeEl.className = 'file-item-size';
+            sizeEl.textContent = formatBytes(file.size);
+            meta.appendChild(nameEl);
+            meta.appendChild(sizeEl);
+            item.appendChild(meta);
+
+            const actions = document.createElement('div');
+            actions.className = 'file-item-actions';
+
+            if (currentFiles.length > 1) {
+                const btnUp = document.createElement('button');
+                btnUp.type = 'button';
+                btnUp.className = 'btn-icon-sm';
+                btnUp.title = 'Posunout nahoru';
+                btnUp.textContent = '↑';
+                btnUp.disabled = index === 0;
+                btnUp.addEventListener('click', () => {
+                    if (index > 0) {
+                        [currentFiles[index - 1], currentFiles[index]] = [currentFiles[index], currentFiles[index - 1]];
+                        showConversionOptions();
+                    }
+                });
+
+                const btnDown = document.createElement('button');
+                btnDown.type = 'button';
+                btnDown.className = 'btn-icon-sm';
+                btnDown.title = 'Posunout dolů';
+                btnDown.textContent = '↓';
+                btnDown.disabled = index === currentFiles.length - 1;
+                btnDown.addEventListener('click', () => {
+                    if (index < currentFiles.length - 1) {
+                        [currentFiles[index + 1], currentFiles[index]] = [currentFiles[index], currentFiles[index + 1]];
+                        showConversionOptions();
+                    }
+                });
+
+                actions.appendChild(btnUp);
+                actions.appendChild(btnDown);
+            }
+
+            const btnDel = document.createElement('button');
+            btnDel.type = 'button';
+            btnDel.className = 'btn-icon-sm danger';
+            btnDel.title = 'Odebrat soubor';
+            btnDel.textContent = '×';
+            btnDel.addEventListener('click', () => {
+                currentFiles.splice(index, 1);
+                showConversionOptions();
+            });
+            actions.appendChild(btnDel);
+
+            item.appendChild(actions);
+            listEl.appendChild(item);
+        });
+
+        fileInfo.appendChild(listEl);
+
+        document.getElementById('btn-add-more').addEventListener('click', () => {
+            appendModeOnFileInput = true;
+            fileInput.click();
+        });
+        document.getElementById('btn-clear-files').addEventListener('click', resetToUpload);
+
+        // Reset settings panels & generate target formats
         targetFormat = null;
+        currentPdfTotalPages = 0;
         formatGrid.innerHTML = '';
+        compressionSettings.classList.add('hidden');
+        if (pdfPagesSettings) pdfPagesSettings.classList.add('hidden');
         btnConvert.disabled = true;
         btnConvert.style.opacity = '0.5';
 
-        const fileType = getNormalizedFileType(currentFile);
-        const options = conversionFormats[fileType] || ['TXT', 'PDF'];
+        const options = getAvailableFormatsForFiles(currentFiles);
 
-        options.forEach(format => {
+        if (options.length === 0) {
+            formatGrid.innerHTML = '<div style="grid-column:1/-1;color:var(--text-secondary);font-size:0.9rem;padding:0.5rem;">Vybrané typy souborů nemají společný cílový formát. Odeberte prosím nesouvisející soubory.</div>';
+            return;
+        }
+
+        options.forEach(opt => {
             const div = document.createElement('div');
-            div.className = 'format-option';
-            div.textContent = format;
-            div.onclick = () => selectFormat(div, format);
+            div.className = 'format-option' + (opt.featured ? ' featured' : '');
+            div.textContent = opt.label;
+            div.onclick = () => selectFormat(div, opt.id);
             formatGrid.appendChild(div);
         });
+
+        btnConvert.textContent = currentFiles.length > 1
+            ? `Převést (${currentFiles.length} ${currentFiles.length < 5 ? 'soubory' : 'souborů'})`
+            : 'Převést dokument';
+    }
+
+    async function loadPdfPageCount(file) {
+        if (!pdfPageCount || !window.PDFLib) return;
+        pdfPageCount.textContent = 'Načítám...';
+        try {
+            const bytes = await file.arrayBuffer();
+            const pdfDoc = await window.PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
+            currentPdfTotalPages = pdfDoc.getPageCount();
+            pdfPageCount.textContent = `Celkem ${currentPdfTotalPages} ${currentPdfTotalPages === 1 ? 'strana' : currentPdfTotalPages < 5 ? 'strany' : 'stran'}`;
+            if (pdfPagesInput && !pdfPagesInput.value) {
+                pdfPagesInput.placeholder = currentPdfTotalPages > 1 ? `např. 1-${Math.min(3, currentPdfTotalPages)}` : '1';
+            }
+        } catch (err) {
+            currentPdfTotalPages = 0;
+            pdfPageCount.textContent = 'Nepodařilo se načíst počet stran';
+        }
     }
 
     function selectFormat(element, format) {
@@ -188,10 +477,33 @@ document.addEventListener('DOMContentLoaded', () => {
             compressionSettings.classList.add('hidden');
             compressionSettings.classList.remove('fade-in');
         }
+
+        // Show PDF page range input when extracting pages
+        if (pdfPagesSettings) {
+            if (format === EXTRACT_PDF_PAGES && currentFiles.length === 1) {
+                pdfPagesSettings.classList.remove('hidden');
+                pdfPagesSettings.classList.add('fade-in');
+                if (pdfPagesInput) pdfPagesInput.value = '';
+                loadPdfPageCount(currentFiles[0]);
+            } else {
+                pdfPagesSettings.classList.add('hidden');
+                pdfPagesSettings.classList.remove('fade-in');
+            }
+        }
+
+        if (format === MERGE_TO_PDF || format === IMAGES_TO_SINGLE_PDF) {
+            btnConvert.textContent = `Vytvořit 1 PDF (${currentFiles.length} ${currentFiles.length < 5 ? 'soubory' : 'souborů'})`;
+        } else if (format === EXTRACT_PDF_PAGES) {
+            btnConvert.textContent = 'Vytáhnout vybrané stránky';
+        } else if (currentFiles.length > 1) {
+            btnConvert.textContent = `Převést vše do ZIP (${currentFiles.length})`;
+        } else {
+            btnConvert.textContent = 'Převést dokument';
+        }
     }
 
     btnConvert.addEventListener('click', () => {
-        if (!targetFormat || !currentFile) return;
+        if (!targetFormat || currentFiles.length === 0) return;
         startConversion();
     });
 
@@ -200,80 +512,128 @@ document.addEventListener('DOMContentLoaded', () => {
         progressText.textContent = `${label || Math.round(percent) + '%'}`;
     }
 
+    function getBaseName(filename) {
+        const dotIdx = filename.lastIndexOf('.');
+        return dotIdx > 0 ? filename.substring(0, dotIdx) : filename;
+    }
+
+    async function convertSingleFile(file, format, quality) {
+        const fileType = getNormalizedFileType(file);
+
+        if (fileType === 'image') {
+            if (['JPG', 'JPEG', 'Komprese JPG'].includes(format)) {
+                return { blob: await convertImageToFormat(file, 'image/jpeg', quality), ext: 'jpg' };
+            } else if (format === 'PNG') {
+                return { blob: await convertImageToFormat(file, 'image/png'), ext: 'png' };
+            } else if (format === 'WEBP') {
+                return { blob: await convertImageToFormat(file, 'image/webp', quality), ext: 'webp' };
+            } else if (format === 'PDF') {
+                return { blob: await convertImagesToSinglePdf([file]), ext: 'pdf' };
+            }
+        } else if (fileType === 'pdf') {
+            if (['JPG', 'JPEG'].includes(format)) {
+                const res = await convertPdfToImages(file, 'image/jpeg', quality);
+                return { blob: res.blob, ext: res.extension };
+            } else if (format === 'PNG') {
+                const res = await convertPdfToImages(file, 'image/png');
+                return { blob: res.blob, ext: res.extension };
+            } else if (format === 'TXT') {
+                return { blob: await convertPdfToText(file), ext: 'txt' };
+            } else if (format === EXTRACT_PDF_PAGES) {
+                const spec = pdfPagesInput ? pdfPagesInput.value.trim() : '';
+                return { blob: await extractPdfPages(file, spec), ext: 'pdf' };
+            }
+        } else if (fileType === 'markdown') {
+            const text = await file.text();
+            if (format === 'HTML') {
+                return { blob: convertMarkdownToHtml(text, file.name), ext: 'html' };
+            } else if (format === 'PDF') {
+                return { blob: await convertTextToPdf(text, file.name), ext: 'pdf' };
+            } else if (format === 'TXT') {
+                return { blob: new Blob([text], { type: 'text/plain;charset=utf-8' }), ext: 'txt' };
+            }
+        } else if (fileType === 'text') {
+            const text = await file.text();
+            if (format === 'PDF') {
+                return { blob: await convertTextToPdf(text, file.name), ext: 'pdf' };
+            } else if (format === 'HTML') {
+                return { blob: convertTextToHtml(text, file.name), ext: 'html' };
+            }
+        } else if (fileType === 'docx') {
+            return { blob: await convertDocx(file, format), ext: format.toLowerCase() };
+        } else if (fileType === 'xlsx') {
+            return { blob: await convertXlsx(file), ext: 'csv' };
+        }
+
+        throw new Error(`Převod formátu ${format} pro soubor ${file.name} není v prohlížeči podporován.`);
+    }
+
     async function startConversion() {
         conversionOptions.classList.add('hidden');
         progressSection.classList.remove('hidden');
         progressSection.classList.add('fade-in');
-        updateProgress(15, 'Načítám soubor...');
+        updateProgress(10, 'Připravuji převod...');
 
         try {
-            const fileType = getNormalizedFileType(currentFile);
             const quality = parseInt(qualitySlider.value, 10) / 100;
             let resultBlob = null;
-            let ext = targetFormat.toLowerCase();
+            let ext = '';
+            let outName = '';
 
-            updateProgress(35, 'Zpracovávám formát...');
+            if (targetFormat === IMAGES_TO_SINGLE_PDF) {
+                updateProgress(25, `Spojuji ${currentFiles.length} obrázků do PDF...`);
+                resultBlob = await convertImagesToSinglePdf(currentFiles, (done, total) => {
+                    const pct = 20 + Math.round((done / total) * 70);
+                    updateProgress(pct, `Přidávám obrázek ${done} z ${total}...`);
+                });
+                ext = 'pdf';
+                outName = `spojene-obrazky-${currentFiles.length}.pdf`;
+            } else if (targetFormat === MERGE_TO_PDF) {
+                updateProgress(20, `Slučuji ${currentFiles.length} souborů do PDF...`);
+                resultBlob = await mergePdfsAndImages(currentFiles, (done, total) => {
+                    const pct = 20 + Math.round((done / total) * 70);
+                    updateProgress(pct, `Zpracovávám soubor ${done} z ${total}...`);
+                });
+                ext = 'pdf';
+                outName = `sloucene-dokumenty-${currentFiles.length}.pdf`;
+            } else if (currentFiles.length === 1) {
+                updateProgress(35, 'Zpracovávám soubor...');
+                const file = currentFiles[0];
+                const res = await convertSingleFile(file, targetFormat, quality);
+                resultBlob = res.blob;
+                ext = res.ext;
+                const suffix = targetFormat === EXTRACT_PDF_PAGES ? '-vybrane-strany' : '-converted';
+                outName = `${getBaseName(file.name)}${suffix}.${ext}`;
+            } else {
+                // Batch conversion into a single ZIP archive
+                if (!window.JSZip) {
+                    throw new Error('Knihovna JSZip se nenačetla.');
+                }
+                const zip = new JSZip();
+                const usedNames = new Map();
 
-            if (fileType === 'image') {
-                if (['JPG', 'JPEG', 'Komprese JPG'].includes(targetFormat)) {
-                    resultBlob = await convertImageToFormat(currentFile, 'image/jpeg', quality);
-                    ext = 'jpg';
-                } else if (targetFormat === 'PNG') {
-                    resultBlob = await convertImageToFormat(currentFile, 'image/png');
-                    ext = 'png';
-                } else if (targetFormat === 'WEBP') {
-                    resultBlob = await convertImageToFormat(currentFile, 'image/webp', quality);
-                    ext = 'webp';
-                } else if (targetFormat === 'PDF') {
-                    updateProgress(50, 'Vytvářím PDF...');
-                    resultBlob = await convertImageToPdf(currentFile);
-                    ext = 'pdf';
+                for (let i = 0; i < currentFiles.length; i++) {
+                    const file = currentFiles[i];
+                    const pct = 15 + Math.round((i / currentFiles.length) * 70);
+                    updateProgress(pct, `Převádím soubor ${i + 1} z ${currentFiles.length}: ${file.name}`);
+
+                    const res = await convertSingleFile(file, targetFormat, quality);
+                    const base = getBaseName(file.name);
+                    let entryName = `${base}.${res.ext}`;
+                    if (usedNames.has(entryName.toLowerCase())) {
+                        const count = usedNames.get(entryName.toLowerCase()) + 1;
+                        usedNames.set(entryName.toLowerCase(), count);
+                        entryName = `${base}-${count}.${res.ext}`;
+                    } else {
+                        usedNames.set(entryName.toLowerCase(), 1);
+                    }
+                    zip.file(entryName, res.blob);
                 }
-            } else if (fileType === 'pdf') {
-                if (['JPG', 'JPEG'].includes(targetFormat)) {
-                    updateProgress(45, 'Vykresluji PDF do obrázku...');
-                    const res = await convertPdfToImages(currentFile, 'image/jpeg', quality);
-                    resultBlob = res.blob;
-                    ext = res.extension;
-                } else if (targetFormat === 'PNG') {
-                    updateProgress(45, 'Vykresluji PDF do PNG...');
-                    const res = await convertPdfToImages(currentFile, 'image/png');
-                    resultBlob = res.blob;
-                    ext = res.extension;
-                } else if (targetFormat === 'TXT') {
-                    updateProgress(45, 'Extrahuji text...');
-                    resultBlob = await convertPdfToText(currentFile);
-                    ext = 'txt';
-                }
-            } else if (fileType === 'markdown') {
-                const text = await currentFile.text();
-                if (targetFormat === 'HTML') {
-                    resultBlob = convertMarkdownToHtml(text, currentFile.name);
-                    ext = 'html';
-                } else if (targetFormat === 'PDF') {
-                    resultBlob = await convertTextToPdf(text, currentFile.name);
-                    ext = 'pdf';
-                } else if (targetFormat === 'TXT') {
-                    resultBlob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-                    ext = 'txt';
-                }
-            } else if (fileType === 'text') {
-                const text = await currentFile.text();
-                if (targetFormat === 'PDF') {
-                    resultBlob = await convertTextToPdf(text, currentFile.name);
-                    ext = 'pdf';
-                } else if (targetFormat === 'HTML') {
-                    resultBlob = convertTextToHtml(text, currentFile.name);
-                    ext = 'html';
-                }
-            } else if (fileType === 'docx') {
-                updateProgress(50, 'Zpracovávám Word dokument...');
-                resultBlob = await convertDocx(currentFile, targetFormat);
-                ext = targetFormat.toLowerCase();
-            } else if (fileType === 'xlsx') {
-                updateProgress(50, 'Zpracovávám tabulku Excel...');
-                resultBlob = await convertXlsx(currentFile);
-                ext = 'csv';
+
+                updateProgress(90, 'Balím soubory do ZIP archivu...');
+                resultBlob = await zip.generateAsync({ type: 'blob' });
+                ext = 'zip';
+                outName = `convertify-davka-${currentFiles.length}.zip`;
             }
 
             if (!resultBlob) {
@@ -283,6 +643,7 @@ document.addEventListener('DOMContentLoaded', () => {
             updateProgress(100, 'Dokončeno!');
             convertedBlob = resultBlob;
             outputExtension = ext;
+            outputFilename = outName;
             setTimeout(showResult, 400);
 
         } catch (err) {
@@ -380,36 +741,154 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // Real Image to PDF using jsPDF
-    function convertImageToPdf(file) {
+    // Helper: load File into an HTMLImageElement
+    function loadImageElement(file) {
         return new Promise((resolve, reject) => {
-            if (!window.jspdf || !window.jspdf.jsPDF) {
-                return reject(new Error('Knihovna jsPDF se nenačetla.'));
-            }
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                const img = new Image();
-                img.onload = () => {
-                    try {
-                        const { jsPDF } = window.jspdf;
-                        const orientation = img.naturalWidth > img.naturalHeight ? 'l' : 'p';
-                        const doc = new jsPDF({
-                            orientation: orientation,
-                            unit: 'px',
-                            format: [img.naturalWidth, img.naturalHeight]
-                        });
-                        doc.addImage(img, 'JPEG', 0, 0, img.naturalWidth, img.naturalHeight);
-                        resolve(doc.output('blob'));
-                    } catch (err) {
-                        reject(err);
-                    }
-                };
-                img.onerror = () => reject(new Error('Nepodařilo se načíst obrázek pro PDF.'));
-                img.src = e.target.result;
+            const url = URL.createObjectURL(file);
+            const img = new Image();
+            img.onload = () => {
+                URL.revokeObjectURL(url);
+                resolve(img);
             };
-            reader.onerror = () => reject(new Error('Nepodařilo se přečíst soubor.'));
-            reader.readAsDataURL(file);
+            img.onerror = () => {
+                URL.revokeObjectURL(url);
+                reject(new Error(`Nepodařilo se načíst obrázek: ${file.name}`));
+            };
+            img.src = url;
         });
+    }
+
+    // Helper: render any image File (PNG, JPG, WEBP, GIF, SVG...) to a JPEG DataURL via Canvas
+    async function imageFileToJpegData(file) {
+        const img = await loadImageElement(file);
+        const width = img.naturalWidth || img.width;
+        const height = img.naturalHeight || img.height;
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+        return { dataUrl, width, height };
+    }
+
+    // Real Single or Multi-Image to 1 PDF using jsPDF
+    async function convertImagesToSinglePdf(files, onProgress) {
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+            throw new Error('Knihovna jsPDF se nenačetla.');
+        }
+        const { jsPDF } = window.jspdf;
+        let doc = null;
+
+        for (let i = 0; i < files.length; i++) {
+            const { dataUrl, width, height } = await imageFileToJpegData(files[i]);
+            const orientation = width > height ? 'l' : 'p';
+            if (i === 0) {
+                doc = new jsPDF({
+                    orientation,
+                    unit: 'px',
+                    format: [width, height],
+                    hotfixes: ['px_scaling']
+                });
+            } else {
+                doc.addPage([width, height], orientation);
+            }
+            doc.addImage(dataUrl, 'JPEG', 0, 0, width, height);
+            if (onProgress) onProgress(i + 1, files.length);
+        }
+
+        return doc.output('blob');
+    }
+
+    // Merge multiple PDFs (and optionally images) into 1 PDF using pdf-lib
+    async function mergePdfsAndImages(files, onProgress) {
+        if (!window.PDFLib) {
+            throw new Error('Knihovna pdf-lib se nenačetla.');
+        }
+        const { PDFDocument } = window.PDFLib;
+        const mergedPdf = await PDFDocument.create();
+
+        for (let i = 0; i < files.length; i++) {
+            const file = files[i];
+            const type = getNormalizedFileType(file);
+
+            if (type === 'pdf') {
+                const bytes = await file.arrayBuffer();
+                const srcPdf = await PDFDocument.load(bytes, { ignoreEncryption: true });
+                const copiedPages = await mergedPdf.copyPages(srcPdf, srcPdf.getPageIndices());
+                copiedPages.forEach(page => mergedPdf.addPage(page));
+            } else if (type === 'image') {
+                const { dataUrl, width, height } = await imageFileToJpegData(file);
+                const jpgBytes = await fetch(dataUrl).then(r => r.arrayBuffer());
+                const jpgImage = await mergedPdf.embedJpg(jpgBytes);
+                const page = mergedPdf.addPage([width, height]);
+                page.drawImage(jpgImage, { x: 0, y: 0, width, height });
+            }
+
+            if (onProgress) onProgress(i + 1, files.length);
+        }
+
+        const pdfBytes = await mergedPdf.save();
+        return new Blob([pdfBytes], { type: 'application/pdf' });
+    }
+
+    // Parse human page range spec like "1-3, 5, 8-10" into 0-based indices
+    function parsePageRanges(spec, totalPages) {
+        if (!spec || !spec.trim()) {
+            throw new Error('Zadejte prosím rozsah stránek (např. 1-3, 5).');
+        }
+        const parts = spec.split(',').map(s => s.trim()).filter(Boolean);
+        const indices = [];
+
+        for (const part of parts) {
+            if (/^\d+$/.test(part)) {
+                const pageNum = parseInt(part, 10);
+                if (pageNum < 1 || pageNum > totalPages) {
+                    throw new Error(`Strana ${pageNum} neexistuje (dokument má ${totalPages} stran).`);
+                }
+                indices.push(pageNum - 1);
+            } else if (/^\d+\s*-\s*\d+$/.test(part)) {
+                const [startStr, endStr] = part.split('-').map(s => s.trim());
+                const start = parseInt(startStr, 10);
+                const end = parseInt(endStr, 10);
+                if (start < 1 || end < 1 || start > totalPages || end > totalPages) {
+                    throw new Error(`Rozsah ${start}-${end} je mimo počet stran dokumentu (1–${totalPages}).`);
+                }
+                if (start <= end) {
+                    for (let p = start; p <= end; p++) indices.push(p - 1);
+                } else {
+                    for (let p = start; p >= end; p--) indices.push(p - 1);
+                }
+            } else {
+                throw new Error(`Neplatný formát rozsahu: "${part}". Použijte např. 1-3, 5.`);
+            }
+        }
+
+        if (indices.length === 0) {
+            throw new Error('Nebyla vybrána žádná strana.');
+        }
+        return indices;
+    }
+
+    // Extract selected pages from a single PDF using pdf-lib
+    async function extractPdfPages(file, pageSpec) {
+        if (!window.PDFLib) {
+            throw new Error('Knihovna pdf-lib se nenačetla.');
+        }
+        const { PDFDocument } = window.PDFLib;
+        const bytes = await file.arrayBuffer();
+        const srcPdf = await PDFDocument.load(bytes, { ignoreEncryption: true });
+        const totalPages = srcPdf.getPageCount();
+        const pageIndices = parsePageRanges(pageSpec, totalPages);
+
+        const newPdf = await PDFDocument.create();
+        const copiedPages = await newPdf.copyPages(srcPdf, pageIndices);
+        copiedPages.forEach(page => newPdf.addPage(page));
+
+        const pdfBytes = await newPdf.save();
+        return new Blob([pdfBytes], { type: 'application/pdf' });
     }
 
     // Real PDF text extraction
@@ -551,11 +1030,16 @@ ${html}
         }
 
         // Details about conversion
-        const originalSize = currentFile.size;
+        const originalSize = currentFiles.reduce((sum, f) => sum + f.size, 0);
         const newSize = convertedBlob.size;
+        const isBatch = currentFiles.length > 1;
+        const originalLabel = isBatch
+            ? `${currentFiles.length} ${currentFiles.length < 5 ? 'soubory' : 'souborů'}`
+            : currentFiles[0].name;
         let sizeDetails = '';
 
-        if (['jpg', 'png', 'webp'].includes(outputExtension) && currentFile.type.startsWith('image/')) {
+        const allImages = currentFiles.every(f => getNormalizedFileType(f) === 'image');
+        if (['jpg', 'png', 'webp', 'zip'].includes(outputExtension) && allImages && originalSize > 0) {
             const savings = ((originalSize - newSize) / originalSize * 100).toFixed(1);
             const savingsText = savings > 0 
                 ? `<span style="color:var(--success-color)">Ušetřeno: ${savings}%</span>` 
@@ -570,24 +1054,24 @@ ${html}
 
         resultInfo.innerHTML = `
             <div style="background:rgba(0,0,0,0.2); border-radius:8px; padding:1rem; margin-bottom:1.5rem; font-size:0.9rem; text-align: left;">
-                <div style="display:flex; justify-content:space-between; margin-bottom:0.5rem;">
-                    <span style="color:var(--text-secondary)">Původní soubor:</span>
-                    <strong style="word-break: break-all;">${currentFile.name} (${formatBytes(originalSize)})</strong>
+                <div style="display:flex; justify-content:space-between; gap:0.75rem; margin-bottom:0.5rem;">
+                    <span style="color:var(--text-secondary)">${isBatch ? 'Původní soubory:' : 'Původní soubor:'}</span>
+                    <strong style="word-break: break-all; text-align:right;" id="result-original-name"></strong>
                 </div>
-                <div style="display:flex; justify-content:space-between; margin-bottom:0.5rem;">
-                    <span style="color:var(--text-secondary)">Převedený soubor:</span>
+                <div style="display:flex; justify-content:space-between; gap:0.75rem; margin-bottom:0.5rem;">
+                    <span style="color:var(--text-secondary)">Výsledek:</span>
                     <strong>.${outputExtension.toUpperCase()} (${formatBytes(newSize)})</strong>
                 </div>
                 ${sizeDetails}
             </div>
         `;
+        document.getElementById('result-original-name').textContent = `${originalLabel} (${formatBytes(originalSize)})`;
         resultInfo.classList.remove('hidden');
 
         // Automatické uložení do historie (IndexedDB)
-        const originalBaseName = currentFile.name.substring(0, currentFile.name.lastIndexOf('.')) || currentFile.name;
-        const convertedFilename = `${originalBaseName}-converted.${outputExtension}`;
+        const convertedFilename = outputFilename || `${getBaseName(originalLabel)}-converted.${outputExtension}`;
         addConversionToHistory({
-            originalName: currentFile.name,
+            originalName: originalLabel,
             convertedFilename: convertedFilename,
             originalSize: originalSize,
             convertedSize: newSize,
@@ -612,8 +1096,7 @@ ${html}
 
     btnDownload.addEventListener('click', () => {
         if (!convertedBlob) return;
-        const originalName = currentFile.name.substring(0, currentFile.name.lastIndexOf('.')) || currentFile.name;
-        const filename = `${originalName}-converted.${outputExtension}`;
+        const filename = outputFilename || `convertify-output.${outputExtension}`;
 
         const url = window.URL.createObjectURL(convertedBlob);
         const a = document.createElement('a');
@@ -635,11 +1118,18 @@ ${html}
         dropZone.classList.add('fade-in');
 
         // Reset state
-        currentFile = null;
+        revokeThumbUrls();
+        currentFiles = [];
+        currentPdfTotalPages = 0;
         targetFormat = null;
         convertedBlob = null;
         outputExtension = '';
+        outputFilename = '';
+        appendModeOnFileInput = false;
         fileInput.value = '';
+        if (pdfPagesInput) pdfPagesInput.value = '';
+        if (pdfPagesSettings) pdfPagesSettings.classList.add('hidden');
+        compressionSettings.classList.add('hidden');
         progressBar.style.width = '0%';
         progressText.textContent = '0%';
         if (resultPreview) {

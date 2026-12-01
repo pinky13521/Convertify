@@ -49,8 +49,8 @@
                         stroke-linejoin="round" />
                 </svg>
                 <h2>Přetáhněte soubory sem</h2>
-                <p>nebo klikněte pro výběr</p>
-                <input type="file" id="file-input" hidden>
+                <p>nebo klikněte pro výběr • podporuje více souborů i vložení ze schránky (<kbd>Ctrl+V</kbd> / <kbd>⌘V</kbd>)</p>
+                <input type="file" id="file-input" multiple hidden>
                 <button class="btn-primary" id="btn-browse">Procházet soubory</button>
             </div>
         </section>
@@ -68,6 +68,15 @@
             <div class="compression-settings hidden" id="compression-settings">
                 <label for="quality-slider">Kvalita výsledku: <span id="quality-value">90</span>%</label>
                 <input type="range" id="quality-slider" min="10" max="100" value="90" class="slider">
+            </div>
+
+            <div class="pdf-pages-settings hidden" id="pdf-pages-settings">
+                <div class="pdf-pages-header">
+                    <label for="pdf-pages-input">Stránky k vytažení</label>
+                    <span class="pdf-page-count" id="pdf-page-count">Načítám počet stran...</span>
+                </div>
+                <input type="text" id="pdf-pages-input" class="text-input" placeholder="např. 1-3, 5, 8-10" autocomplete="off">
+                <small class="input-hint">Zadejte čísla stránek nebo rozsahy oddělené čárkou (pořadí bude zachováno).</small>
             </div>
 
             <button class="btn-convert" id="btn-convert">Převést dokument</button>
@@ -139,8 +148,12 @@
         </aside>
     </div>
 
+    <!-- Toast notifikace -->
+    <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
     <!-- Lokální knihovny pro klientský převod souborů -->
     <script src="libs/pdf.min.js"></script>
+    <script src="libs/pdf-lib.min.js"></script>
     <script src="libs/jspdf.umd.min.js"></script>
     <script src="libs/jszip.min.js"></script>
     <script src="libs/xlsx.full.min.js"></script>
