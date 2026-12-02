@@ -13,6 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const formatGrid = document.getElementById('format-grid');
     const btnConvert = document.getElementById('btn-convert');
     const btnDownload = document.getElementById('btn-download');
+    const btnShare = document.getElementById('btn-share');
     const btnRestart = document.getElementById('btn-restart');
     
     const progressBar = document.getElementById('progress-bar');
@@ -24,10 +25,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const compressionSettings = document.getElementById('compression-settings');
     const qualitySlider = document.getElementById('quality-slider');
     const qualityValue = document.getElementById('quality-value');
+    const imageEditSettings = document.getElementById('image-edit-settings');
+    const imageResizeSelect = document.getElementById('image-resize-select');
+    const imageCustomWidth = document.getElementById('image-custom-width');
+    const imageRotationValue = document.getElementById('image-rotation-value');
+    const btnRotateLeft = document.getElementById('btn-rotate-left');
+    const btnRotateRight = document.getElementById('btn-rotate-right');
+    const btnRotateReset = document.getElementById('btn-rotate-reset');
     const pdfPagesSettings = document.getElementById('pdf-pages-settings');
     const pdfPagesInput = document.getElementById('pdf-pages-input');
     const pdfPageCount = document.getElementById('pdf-page-count');
     const toastContainer = document.getElementById('toast-container');
+    const btnInstallPwa = document.getElementById('btn-install-pwa');
 
     // History elements
     const btnHistoryToggle = document.getElementById('btn-history-toggle');
@@ -57,12 +66,79 @@ document.addEventListener('DOMContentLoaded', () => {
     // State
     let currentFiles = [];
     let currentPdfTotalPages = 0;
+    let imageRotationDeg = 0;
+    let deferredInstallPrompt = null;
+    let cachedCzechFontBase64 = null;
     let targetFormat = null;
     let convertedBlob = null;
     let outputExtension = '';
     let outputFilename = '';
     let appendModeOnFileInput = false;
     let thumbObjectUrls = [];
+
+    // Image edit controls (resize & rotate)
+    if (imageResizeSelect) {
+        imageResizeSelect.addEventListener('change', () => {
+            if (imageCustomWidth) {
+                if (imageResizeSelect.value === 'custom') {
+                    imageCustomWidth.classList.remove('hidden');
+                    imageCustomWidth.focus();
+                } else {
+                    imageCustomWidth.classList.add('hidden');
+                }
+            }
+        });
+    }
+
+    function updateRotationUI() {
+        if (imageRotationValue) {
+            imageRotationValue.textContent = `${imageRotationDeg}°`;
+        }
+    }
+
+    if (btnRotateLeft) {
+        btnRotateLeft.addEventListener('click', () => {
+            imageRotationDeg = (imageRotationDeg + 270) % 360;
+            updateRotationUI();
+        });
+    }
+    if (btnRotateRight) {
+        btnRotateRight.addEventListener('click', () => {
+            imageRotationDeg = (imageRotationDeg + 90) % 360;
+            updateRotationUI();
+        });
+    }
+    if (btnRotateReset) {
+        btnRotateReset.addEventListener('click', () => {
+            imageRotationDeg = 0;
+            updateRotationUI();
+        });
+    }
+
+    // PWA Install Prompt (100% local offline app)
+    window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        if (btnInstallPwa) btnInstallPwa.classList.remove('hidden');
+    });
+
+    if (btnInstallPwa) {
+        btnInstallPwa.addEventListener('click', async () => {
+            if (!deferredInstallPrompt) return;
+            deferredInstallPrompt.prompt();
+            const choice = await deferredInstallPrompt.userChoice;
+            if (choice && choice.outcome === 'accepted') {
+                btnInstallPwa.classList.add('hidden');
+            }
+            deferredInstallPrompt = null;
+        });
+    }
+
+    window.addEventListener('appinstalled', () => {
+        if (btnInstallPwa) btnInstallPwa.classList.add('hidden');
+        deferredInstallPrompt = null;
+        showToast('Convertify bylo nainstalováno jako lokální aplikace!');
+    });
 
     function showToast(message) {
         if (!toastContainer) return;
@@ -86,9 +162,11 @@ document.addEventListener('DOMContentLoaded', () => {
     function getNormalizedFileType(file) {
         const ext = file.name.split('.').pop().toLowerCase();
         if (file.type === 'application/pdf' || ext === 'pdf') return 'pdf';
-        if (file.type.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'].includes(ext)) return 'image';
+        if (file.type.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg', 'heic', 'heif'].includes(ext)) return 'image';
         if (ext === 'docx' || file.type.includes('wordprocessingml')) return 'docx';
         if (['xlsx', 'xls'].includes(ext) || file.type.includes('spreadsheetml')) return 'xlsx';
+        if (ext === 'csv' || file.type === 'text/csv') return 'csv';
+        if (ext === 'json' || file.type === 'application/json') return 'json';
         if (['md', 'markdown'].includes(ext) || file.type === 'text/markdown') return 'markdown';
         if (['txt', 'text'].includes(ext) || file.type === 'text/plain') return 'text';
         return 'unknown';
@@ -99,7 +177,9 @@ document.addEventListener('DOMContentLoaded', () => {
         'pdf': ['Vybrat stránky', 'JPG', 'PNG', 'TXT'],
         'image': ['JPG', 'PNG', 'WEBP', 'PDF', 'Komprese JPG'],
         'docx': ['TXT', 'HTML'],
-        'xlsx': ['CSV'],
+        'xlsx': ['CSV', 'JSON', 'HTML'],
+        'csv': ['XLSX', 'JSON', 'HTML'],
+        'json': ['XLSX', 'CSV'],
         'markdown': ['HTML', 'PDF', 'TXT'],
         'text': ['PDF', 'HTML'],
         'unknown': ['TXT', 'PDF']
@@ -422,6 +502,7 @@ document.addEventListener('DOMContentLoaded', () => {
         formatGrid.innerHTML = '';
         compressionSettings.classList.add('hidden');
         if (pdfPagesSettings) pdfPagesSettings.classList.add('hidden');
+        if (imageEditSettings) imageEditSettings.classList.add('hidden');
         btnConvert.disabled = true;
         btnConvert.style.opacity = '0.5';
 
@@ -476,6 +557,18 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
             compressionSettings.classList.add('hidden');
             compressionSettings.classList.remove('fade-in');
+        }
+
+        // Show image resize & rotate controls whenever at least one image is being processed
+        if (imageEditSettings) {
+            const hasImages = currentFiles.some(f => getNormalizedFileType(f) === 'image');
+            if (hasImages && ['JPG', 'PNG', 'WEBP', 'Komprese JPG', 'PDF', IMAGES_TO_SINGLE_PDF, MERGE_TO_PDF].includes(format)) {
+                imageEditSettings.classList.remove('hidden');
+                imageEditSettings.classList.add('fade-in');
+            } else {
+                imageEditSettings.classList.add('hidden');
+                imageEditSettings.classList.remove('fade-in');
+            }
         }
 
         // Show PDF page range input when extracting pages
@@ -561,8 +654,8 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         } else if (fileType === 'docx') {
             return { blob: await convertDocx(file, format), ext: format.toLowerCase() };
-        } else if (fileType === 'xlsx') {
-            return { blob: await convertXlsx(file), ext: 'csv' };
+        } else if (['xlsx', 'csv', 'json'].includes(fileType)) {
+            return await convertSpreadsheet(file, fileType, format);
         }
 
         throw new Error(`Převod formátu ${format} pro soubor ${file.name} není v prohlížeči podporován.`);
@@ -652,35 +745,88 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // Real image conversion using HTML5 Canvas
-    function convertImageToFormat(file, mimeType, quality = 0.85) {
-        return new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                const img = new Image();
-                img.onload = () => {
-                    const canvas = document.createElement('canvas');
-                    canvas.width = img.naturalWidth || img.width;
-                    canvas.height = img.naturalHeight || img.height;
-                    const ctx = canvas.getContext('2d');
+    // Helper: decode HEIC/HEIF photos locally using heic2any
+    async function decodeHeicIfNeeded(file) {
+        const ext = file.name.split('.').pop().toLowerCase();
+        if (['heic', 'heif'].includes(ext) || file.type === 'image/heic' || file.type === 'image/heif') {
+            if (typeof window.heic2any !== 'function') {
+                throw new Error('Knihovna heic2any se nenačetla.');
+            }
+            const converted = await window.heic2any({
+                blob: file,
+                toType: 'image/png',
+                quality: 0.95
+            });
+            return Array.isArray(converted) ? converted[0] : converted;
+        }
+        return file;
+    }
 
-                    if (mimeType === 'image/jpeg') {
-                        // Fill white background to prevent transparent areas from turning black
-                        ctx.fillStyle = '#ffffff';
-                        ctx.fillRect(0, 0, canvas.width, canvas.height);
-                    }
-                    ctx.drawImage(img, 0, 0);
-
-                    canvas.toBlob((blob) => {
-                        if (blob) resolve(blob);
-                        else reject(new Error('Chyba při kódování obrázku.'));
-                    }, mimeType, quality);
-                };
-                img.onerror = () => reject(new Error('Nepodařilo se načíst obrázek.'));
-                img.src = e.target.result;
+    // Helper: compute target dimensions from user resize setting
+    function getResizedDimensions(srcW, srcH) {
+        const mode = imageResizeSelect ? imageResizeSelect.value : 'original';
+        if (mode === 'original') return { width: srcW, height: srcH };
+        if (mode === 'scale-50') {
+            return {
+                width: Math.max(1, Math.round(srcW * 0.5)),
+                height: Math.max(1, Math.round(srcH * 0.5))
             };
-            reader.onerror = () => reject(new Error('Nepodařilo se přečíst soubor.'));
-            reader.readAsDataURL(file);
+        }
+        let maxW = 0;
+        if (mode === 'max-1920') maxW = 1920;
+        else if (mode === 'max-1280') maxW = 1280;
+        else if (mode === 'max-800') maxW = 800;
+        else if (mode === 'custom' && imageCustomWidth) {
+            maxW = parseInt(imageCustomWidth.value, 10) || 0;
+        }
+        if (maxW > 0 && srcW > maxW) {
+            const ratio = maxW / srcW;
+            return {
+                width: maxW,
+                height: Math.max(1, Math.round(srcH * ratio))
+            };
+        }
+        return { width: srcW, height: srcH };
+    }
+
+    // Helper: render any image (including HEIC & SVG) onto Canvas with optional resize & rotation
+    async function renderImageToCanvas(file, fillWhiteBg = false) {
+        const decodedBlob = await decodeHeicIfNeeded(file);
+        const img = await loadImageElement(decodedBlob, file.name);
+
+        let srcW = img.naturalWidth || img.width || 1024;
+        let srcH = img.naturalHeight || img.height || 1024;
+        const { width: drawW, height: drawH } = getResizedDimensions(srcW, srcH);
+
+        const rot = ((imageRotationDeg % 360) + 360) % 360;
+        const swapAxes = rot === 90 || rot === 270;
+        const canvas = document.createElement('canvas');
+        canvas.width = swapAxes ? drawH : drawW;
+        canvas.height = swapAxes ? drawW : drawH;
+        const ctx = canvas.getContext('2d');
+
+        if (fillWhiteBg) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        ctx.save();
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate((rot * Math.PI) / 180);
+        ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+        ctx.restore();
+
+        return canvas;
+    }
+
+    // Real image conversion using HTML5 Canvas (supports HEIC, SVG, resize, rotate)
+    async function convertImageToFormat(file, mimeType, quality = 0.85) {
+        const canvas = await renderImageToCanvas(file, mimeType === 'image/jpeg');
+        return new Promise((resolve, reject) => {
+            canvas.toBlob((blob) => {
+                if (blob) resolve(blob);
+                else reject(new Error('Chyba při kódování obrázku.'));
+            }, mimeType, quality);
         });
     }
 
@@ -741,10 +887,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // Helper: load File into an HTMLImageElement
-    function loadImageElement(file) {
+    // Helper: load File/Blob into an HTMLImageElement
+    function loadImageElement(blob, labelName) {
         return new Promise((resolve, reject) => {
-            const url = URL.createObjectURL(file);
+            const url = URL.createObjectURL(blob);
             const img = new Image();
             img.onload = () => {
                 URL.revokeObjectURL(url);
@@ -752,26 +898,17 @@ document.addEventListener('DOMContentLoaded', () => {
             };
             img.onerror = () => {
                 URL.revokeObjectURL(url);
-                reject(new Error(`Nepodařilo se načíst obrázek: ${file.name}`));
+                reject(new Error(`Nepodařilo se načíst obrázek: ${labelName || blob.name || ''}`));
             };
             img.src = url;
         });
     }
 
-    // Helper: render any image File (PNG, JPG, WEBP, GIF, SVG...) to a JPEG DataURL via Canvas
+    // Helper: render any image File (PNG, JPG, WEBP, GIF, SVG, HEIC...) to a JPEG DataURL via Canvas
     async function imageFileToJpegData(file) {
-        const img = await loadImageElement(file);
-        const width = img.naturalWidth || img.width;
-        const height = img.naturalHeight || img.height;
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, width, height);
-        ctx.drawImage(img, 0, 0, width, height);
+        const canvas = await renderImageToCanvas(file, true);
         const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
-        return { dataUrl, width, height };
+        return { dataUrl, width: canvas.width, height: canvas.height };
     }
 
     // Real Single or Multi-Image to 1 PDF using jsPDF
@@ -933,17 +1070,87 @@ document.addEventListener('DOMContentLoaded', () => {
         throw new Error(`Formát ${targetFormat} není pro DOCX podporován.`);
     }
 
-    // Excel XLSX to CSV using SheetJS
-    async function convertXlsx(file) {
+    // Spreadsheets & Structured Data (XLSX <-> CSV <-> JSON <-> HTML) using SheetJS
+    async function convertSpreadsheet(file, fileType, targetFormat) {
         if (!window.XLSX) {
             throw new Error('Knihovna SheetJS se nenačetla.');
         }
-        const arrayBuffer = await file.arrayBuffer();
-        const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+
+        let workbook;
+        if (fileType === 'json') {
+            const rawText = await file.text();
+            let parsed;
+            try {
+                parsed = JSON.parse(rawText);
+            } catch (e) {
+                throw new Error('Neplatný JSON soubor.');
+            }
+            let rows;
+            if (Array.isArray(parsed)) {
+                rows = parsed;
+            } else if (parsed && typeof parsed === 'object') {
+                rows = [parsed];
+            } else {
+                rows = [{ hodnota: parsed }];
+            }
+            const ws = Array.isArray(rows[0])
+                ? XLSX.utils.aoa_to_sheet(rows)
+                : XLSX.utils.json_to_sheet(rows);
+            workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, ws, 'Data');
+        } else if (fileType === 'csv') {
+            const csvText = await file.text();
+            workbook = XLSX.read(csvText, { type: 'string' });
+        } else {
+            const arrayBuffer = await file.arrayBuffer();
+            workbook = XLSX.read(arrayBuffer, { type: 'array' });
+        }
+
         const firstSheetName = workbook.SheetNames[0];
         const worksheet = workbook.Sheets[firstSheetName];
-        const csv = XLSX.utils.sheet_to_csv(worksheet);
-        return new Blob([csv], { type: 'text/csv;charset=utf-8' });
+
+        if (targetFormat === 'CSV') {
+            const csv = XLSX.utils.sheet_to_csv(worksheet);
+            return { blob: new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }), ext: 'csv' };
+        } else if (targetFormat === 'JSON') {
+            let jsonOut;
+            if (workbook.SheetNames.length > 1) {
+                jsonOut = {};
+                workbook.SheetNames.forEach(name => {
+                    jsonOut[name] = XLSX.utils.sheet_to_json(workbook.Sheets[name]);
+                });
+            } else {
+                jsonOut = XLSX.utils.sheet_to_json(worksheet);
+            }
+            const jsonStr = JSON.stringify(jsonOut, null, 2);
+            return { blob: new Blob([jsonStr], { type: 'application/json;charset=utf-8' }), ext: 'json' };
+        } else if (targetFormat === 'XLSX') {
+            const outArray = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+            return {
+                blob: new Blob([outArray], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+                ext: 'xlsx'
+            };
+        } else if (targetFormat === 'HTML') {
+            const tableHtml = XLSX.utils.sheet_to_html(worksheet);
+            const styledHtml = `<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <title>${file.name}</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 2rem; background: #f8fafc; color: #0f172a; }
+        table { border-collapse: collapse; width: 100%; background: #ffffff; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+        th, td { border: 1px solid #cbd5e1; padding: 0.55rem 0.75rem; text-align: left; font-size: 0.9rem; }
+        tr:first-child { background: #eef2ff; font-weight: 600; }
+        tr:nth-child(even) { background: #f8fafc; }
+    </style>
+</head>
+<body>${tableHtml}</body>
+</html>`;
+            return { blob: new Blob([styledHtml], { type: 'text/html;charset=utf-8' }), ext: 'html' };
+        }
+
+        throw new Error(`Formát ${targetFormat} není pro tabulky podporován.`);
     }
 
     // Markdown to clean HTML
@@ -993,23 +1200,63 @@ ${html}
         return new Blob([html], { type: 'text/html;charset=utf-8' });
     }
 
-    // Text to PDF using jsPDF
-    function convertTextToPdf(text, filename) {
-        return new Promise((resolve, reject) => {
-            if (!window.jspdf || !window.jspdf.jsPDF) {
-                return reject(new Error('Knihovna jsPDF se nenačetla.'));
+    // Load local UTF-8 TTF font (Roboto) for full Czech diacritics in jsPDF
+    async function loadCzechPdfFont(doc) {
+        try {
+            if (!cachedCzechFontBase64) {
+                const resp = await fetch('libs/fonts/Roboto-Regular.ttf');
+                if (!resp.ok) throw new Error('Font fetch failed');
+                const buf = await resp.arrayBuffer();
+                const bytes = new Uint8Array(buf);
+                let binary = '';
+                const chunkSize = 0x8000;
+                for (let i = 0; i < bytes.length; i += chunkSize) {
+                    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+                }
+                cachedCzechFontBase64 = btoa(binary);
             }
-            try {
-                const { jsPDF } = window.jspdf;
-                const doc = new jsPDF();
-                doc.setFontSize(11);
-                const splitText = doc.splitTextToSize(text, 180);
-                doc.text(splitText, 15, 20);
-                resolve(doc.output('blob'));
-            } catch (err) {
-                reject(err);
+            doc.addFileToVFS('Roboto-Regular.ttf', cachedCzechFontBase64);
+            doc.addFont('Roboto-Regular.ttf', 'Roboto', 'normal');
+            doc.setFont('Roboto', 'normal');
+            return true;
+        } catch (err) {
+            console.warn('Nepodařilo se načíst český font pro PDF, používám výchozí:', err);
+            return false;
+        }
+    }
+
+    // Text / Markdown to PDF using jsPDF with full Czech diacritics & multi-page pagination
+    async function convertTextToPdf(text, filename) {
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+            throw new Error('Knihovna jsPDF se nenačetla.');
+        }
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+        await loadCzechPdfFont(doc);
+        doc.setFontSize(11);
+
+        const marginX = 15;
+        const marginTop = 18;
+        const marginBottom = 18;
+        const pageWidth = doc.internal.pageSize.getWidth();
+        const pageHeight = doc.internal.pageSize.getHeight();
+        const maxWidth = pageWidth - marginX * 2;
+        const lineHeight = 5.6;
+
+        const normalized = text.replace(/\r\n/g, '\n');
+        const lines = doc.splitTextToSize(normalized, maxWidth);
+
+        let y = marginTop;
+        for (let i = 0; i < lines.length; i++) {
+            if (y + lineHeight > pageHeight - marginBottom) {
+                doc.addPage();
+                y = marginTop;
             }
-        });
+            doc.text(lines[i], marginX, y);
+            y += lineHeight;
+        }
+
+        return doc.output('blob');
     }
 
     function showResult() {
@@ -1079,6 +1326,22 @@ ${html}
             blob: convertedBlob,
             timestamp: Date.now()
         });
+
+        // Zobrazit tlačítko "Sdílet soubor" pokud prohlížeč podporuje Web Share API se soubory
+        if (btnShare) {
+            try {
+                const shareFile = new File([convertedBlob], convertedFilename, {
+                    type: convertedBlob.type || 'application/octet-stream'
+                });
+                if (navigator.canShare && navigator.canShare({ files: [shareFile] })) {
+                    btnShare.classList.remove('hidden');
+                } else {
+                    btnShare.classList.add('hidden');
+                }
+            } catch (e) {
+                btnShare.classList.add('hidden');
+            }
+        }
     }
 
     function showError(message) {
@@ -1110,6 +1373,28 @@ ${html}
         }, 200);
     });
 
+    if (btnShare) {
+        btnShare.addEventListener('click', async () => {
+            if (!convertedBlob) return;
+            const filename = outputFilename || `convertify-output.${outputExtension}`;
+            try {
+                const file = new File([convertedBlob], filename, {
+                    type: convertedBlob.type || 'application/octet-stream'
+                });
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                    await navigator.share({
+                        title: filename,
+                        files: [file]
+                    });
+                }
+            } catch (err) {
+                if (err && err.name !== 'AbortError') {
+                    showToast('Sdílení se nepodařilo, použijte prosím Stažení.');
+                }
+            }
+        });
+    }
+
     function resetToUpload() {
         conversionOptions.classList.add('hidden');
         resultSection.classList.add('hidden');
@@ -1121,6 +1406,14 @@ ${html}
         revokeThumbUrls();
         currentFiles = [];
         currentPdfTotalPages = 0;
+        imageRotationDeg = 0;
+        updateRotationUI();
+        if (imageResizeSelect) imageResizeSelect.value = 'original';
+        if (imageCustomWidth) {
+            imageCustomWidth.value = '';
+            imageCustomWidth.classList.add('hidden');
+        }
+        if (imageEditSettings) imageEditSettings.classList.add('hidden');
         targetFormat = null;
         convertedBlob = null;
         outputExtension = '';
@@ -1136,6 +1429,7 @@ ${html}
             resultPreview.innerHTML = '';
             resultPreview.classList.add('hidden');
         }
+        if (btnShare) btnShare.classList.add('hidden');
     }
 
     btnRestart.addEventListener('click', resetToUpload);
@@ -1490,6 +1784,82 @@ ${html}
 
     setInterval(checkServerConnection, 8000);
     checkServerConnection();
+
+    // ==========================================
+    // PŘÍJEM SDÍLENÝCH SOUBORŮ (Share Target + Otevřít v Convertify)
+    // ==========================================
+    function consumeSharedFilesFromDB() {
+        return new Promise((resolve) => {
+            const req = indexedDB.open('ConvertifyShareDB', 1);
+            req.onupgradeneeded = (e) => {
+                const db = e.target.result;
+                if (!db.objectStoreNames.contains('sharedFiles')) {
+                    db.createObjectStore('sharedFiles', { autoIncrement: true });
+                }
+            };
+            req.onsuccess = (e) => {
+                const db = e.target.result;
+                const tx = db.transaction('sharedFiles', 'readwrite');
+                const store = tx.objectStore('sharedFiles');
+                const getAll = store.getAll();
+                getAll.onsuccess = () => {
+                    const files = getAll.result || [];
+                    store.clear();
+                    tx.oncomplete = () => {
+                        db.close();
+                        resolve(files);
+                    };
+                };
+                getAll.onerror = () => {
+                    db.close();
+                    resolve([]);
+                };
+            };
+            req.onerror = () => resolve([]);
+        });
+    }
+
+    // 1. Web Share Target API (Sdílet -> Convertify)
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('shared') === '1') {
+        consumeSharedFilesFromDB().then((sharedFiles) => {
+            if (sharedFiles.length > 0) {
+                handleFiles(sharedFiles, false);
+                showToast(
+                    sharedFiles.length === 1
+                        ? `Přijat sdílený soubor: ${sharedFiles[0].name}`
+                        : `Přijato ${sharedFiles.length} sdílených souborů`
+                );
+            }
+            const cleanUrl = window.location.pathname + window.location.hash;
+            window.history.replaceState({}, document.title, cleanUrl);
+        });
+    }
+
+    // 2. File Handling API (Pravé tlačítko -> Otevřít v Convertify / přetažení na ikonu)
+    if ('launchQueue' in window && typeof window.launchQueue.setConsumer === 'function') {
+        window.launchQueue.setConsumer(async (launchParams) => {
+            if (!launchParams || !launchParams.files || launchParams.files.length === 0) return;
+            try {
+                const files = [];
+                for (const handle of launchParams.files) {
+                    if (handle && typeof handle.getFile === 'function') {
+                        files.push(await handle.getFile());
+                    }
+                }
+                if (files.length > 0) {
+                    handleFiles(files, false);
+                    showToast(
+                        files.length === 1
+                            ? `Otevřeno v Convertify: ${files[0].name}`
+                            : `Otevřeno ${files.length} souborů v Convertify`
+                    );
+                }
+            } catch (err) {
+                console.warn('Chyba při otevírání souboru přes File Handling API:', err);
+            }
+        });
+    }
 
     // Načíst historii při startu
     loadHistory();

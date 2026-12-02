@@ -11,6 +11,13 @@
     <title>Convertify - Prémiový Převodník Dokumentů</title>
     <meta name="description"
         content="Profesionální nástroj pro rychlý a bezpečný převod dokumentů. Podporuje formáty PDF, Word, Excel, Obrázky a Markdown.">
+    <meta name="theme-color" content="#6366f1">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Convertify">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
     <link rel="stylesheet" href="libs/fonts/outfit.css">
     <link rel="stylesheet" href="styles.css">
 </head>
@@ -24,6 +31,14 @@
     <main class="app-container">
         <header>
             <div class="header-content">
+                <button class="btn-install-pwa hidden" id="btn-install-pwa" type="button" title="Nainstalovat jako lokální aplikaci">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="7 10 12 15 17 10"></polyline>
+                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                    <span>Nainstalovat</span>
+                </button>
                 <h1>Convertify</h1>
                 <button class="btn-history-toggle" id="btn-history-toggle" type="button" title="Historie převodů"
                     aria-label="Historie převodů">
@@ -70,6 +85,31 @@
                 <input type="range" id="quality-slider" min="10" max="100" value="90" class="slider">
             </div>
 
+            <div class="image-edit-settings hidden" id="image-edit-settings">
+                <div class="image-edit-row">
+                    <div class="image-edit-group">
+                        <label for="image-resize-select">Rozlišení</label>
+                        <select id="image-resize-select" class="select-input">
+                            <option value="original">Původní velikost</option>
+                            <option value="max-1920">Max. šířka 1920 px (Full HD)</option>
+                            <option value="max-1280">Max. šířka 1280 px (HD)</option>
+                            <option value="max-800">Max. šířka 800 px (Web)</option>
+                            <option value="scale-50">Zmenšit na 50 %</option>
+                            <option value="custom">Vlastní šířka (px)...</option>
+                        </select>
+                        <input type="number" id="image-custom-width" class="text-input hidden" min="16" max="10000" placeholder="Šířka v px (např. 1080)">
+                    </div>
+                    <div class="image-edit-group">
+                        <label>Otočení: <span id="image-rotation-value">0°</span></label>
+                        <div class="rotate-btn-group">
+                            <button type="button" class="btn-rotate" id="btn-rotate-left" title="Otočit o 90° doleva">↺ -90°</button>
+                            <button type="button" class="btn-rotate" id="btn-rotate-right" title="Otočit o 90° doprava">↻ +90°</button>
+                            <button type="button" class="btn-rotate btn-rotate-reset" id="btn-rotate-reset" title="Obnovit 0°">0°</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <div class="pdf-pages-settings hidden" id="pdf-pages-settings">
                 <div class="pdf-pages-header">
                     <label for="pdf-pages-input">Stránky k vytažení</label>
@@ -102,6 +142,7 @@
             <div id="result-preview" class="result-preview hidden"></div>
             <div id="result-info" class="hidden"></div>
             <button class="btn-download" id="btn-download">Stáhnout převedený soubor</button>
+            <button class="btn-share hidden" id="btn-share" type="button">Sdílet soubor</button>
             <button class="btn-secondary" id="btn-restart">Převést další soubor</button>
         </section>
 
@@ -158,6 +199,7 @@
     <script src="libs/jszip.min.js"></script>
     <script src="libs/xlsx.full.min.js"></script>
     <script src="libs/mammoth.browser.min.js"></script>
+    <script src="libs/heic2any.min.js"></script>
     <script src="app.js"></script>
 </body>
 

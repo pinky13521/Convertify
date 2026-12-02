@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="50%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#311042"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6366f1"/>
+      <stop offset="55%" stop-color="#a855f7"/>
+      <stop offset="100%" stop-color="#ec4899"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect x="28" y="28" width="456" height="456" rx="92" fill="none" stroke="url(#accent)" stroke-width="10" opacity="0.45"/>
+  <!-- Document silhouette -->
+  <path d="M160 112h136l80 80v208a24 24 0 0 1-24 24H160a24 24 0 0 1-24-24V136a24 24 0 0 1 24-24z" fill="rgba(255,255,255,0.08)" stroke="url(#accent)" stroke-width="16" stroke-linejoin="round"/>
+  <path d="M296 112v64a16 16 0 0 0 16 16h64" fill="none" stroke="url(#accent)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Conversion cycle arrows -->
+  <path d="M204 268a56 56 0 0 1 94-36l14 14" fill="none" stroke="#ffffff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="282,246 314,246 314,214" fill="none" stroke="#ffffff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M308 312a56 56 0 0 1-94 36l-14-14" fill="none" stroke="#c084fc" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="230,334 198,334 198,366" fill="none" stroke="#c084fc" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -22,11 +22,11 @@ Všechny externí knihovny (PDF.js, jsPDF, Mammoth, SheetJS/XLSX, JSZip) a fonty
 
 - 🔒 **100% Soukromí:** Soubory se zpracovávají lokálně na klientovi nebo vlastním serveru.
 - 📦 **Hromadný převod (Batch) & ZIP:** Nahrajte více souborů najednou, změňte jejich pořadí a stáhněte výsledek v jednom ZIP archivu.
-- 📄 **PDF nástroje:** Sloučení více PDF a obrázků do jednoho PDF, spojení více fotek do jednoho PDF a vytažení konkrétních stránek (`1-3, 5`).
+- 📄 **PDF nástroje & česká diakritika:** Sloučení více PDF a obrázků do jednoho PDF, vytažení konkrétních stránek (`1-3, 5`) a vícestránkový export textu do PDF s plnou podporou české diakritiky (lokální UTF-8 font `Roboto`).
+- 🖼️ **Úprava obrázků & HEIC:** Změna rozlišení (Full HD, HD, Web, 50 %, vlastní px), otočení o 90°, podpora SVG i iPhone **HEIC/HEIF** fotek.
+- 📊 **Tabulky a data:** Obousměrný převod **Excel (`XLSX`) ↔ `CSV` ↔ `JSON`** a export do stylovaného `HTML`.
 - 📋 **Vložení ze schránky (`Ctrl+V` / `⌘V`):** Okamžité vložení screenshotů a zkopírovaných obrázků bez ukládání na disk.
-- ⚡ **Bleskový převod:** Přetahování souborů systémem Drag & Drop.
-- 📴 **Plně offline:** Žádné závislosti na externích CDN sítích (všechny knihovny včetně `pdf-lib` jsou v `libs/`).
-- 📱 **Moderní responzivní design:** Vyladěné UI s historií převodů, podporou PWA (`sw.js`) a tmavým motivem.
+- 📲 **Lokální PWA aplikace:** Lze nainstalovat z prohlížeče přímo na plochu (macOS, Windows, Android, iOS) a používat plně offline (`manifest.webmanifest` + `sw.js`).
 - 🖥️ **Připraveno pro domácí i firemní server:** Snadné nasazení přes Docker, Python, Node.js nebo Nginx.
 
 ---
@@ -35,12 +35,14 @@ Všechny externí knihovny (PDF.js, jsPDF, Mammoth, SheetJS/XLSX, JSZip) a fonty
 
 | Vstupní formát | Možné cílové formáty |
 | :--- | :--- |
-| **Obrázky (JPG, PNG, WEBP, GIF, BMP, SVG)** | PNG, JPG/JPEG, WEBP, PDF, komprese, **spojení více obrázků do 1 PDF**, hromadný ZIP |
+| **Obrázky (JPG, PNG, WEBP, GIF, BMP, SVG, HEIC/HEIF)** | PNG, JPG/JPEG, WEBP, PDF, komprese, změna rozlišení, otočení, **spojení více obrázků do 1 PDF**, hromadný ZIP |
 | **PDF** | **Sloučení více PDF do 1 PDF**, **výběr stránek (`1-3, 5`)**, extrakce textu (TXT), obrázky (JPG, PNG) |
 | **Word (.docx)** | TXT, HTML (i hromadně do ZIP) |
-| **Excel (.xlsx, .xls)** | CSV (i hromadně do ZIP) |
-| **Markdown (.md)** | HTML, PDF, TXT (i hromadně do ZIP) |
-| **Text (.txt)** | PDF, HTML (i hromadně do ZIP) |
+| **Excel (.xlsx, .xls)** | CSV, JSON, HTML (i hromadně do ZIP) |
+| **CSV (.csv)** | XLSX, JSON, HTML (i hromadně do ZIP) |
+| **JSON (.json)** | XLSX, CSV (i hromadně do ZIP) |
+| **Markdown (.md)** | HTML, PDF (s českou diakritikou), TXT (i hromadně do ZIP) |
+| **Text (.txt)** | PDF (s českou diakritikou), HTML (i hromadně do ZIP) |
 
 ---
 
